@@ -22,6 +22,10 @@ O fluxo de dados foi projetado para separar as responsabilidades de processament
 
 ---
 
+## 🔄 Atualização automática
+
+O workflow `atualizar-cotacoes.yml` roda todo dia às 21:17 (Brasília): busca as cotações na AwesomeAPI, atualiza as tabelas brutas no BigQuery e executa `dbt build` (modelos e testes). Requer o segredo `GCP_SA_KEY` com o JSON da conta de serviço. Também pode ser iniciado à mão na aba **Actions**.
+
 ## 📦 Estrutura do Repositório
 
 ```text
@@ -35,6 +39,7 @@ O fluxo de dados foi projetado para separar as responsabilidades de processament
 │   └── dbt_project.yml       # Configuração global do dbt
 ├── screenshots/              # Prints de demonstração da interface
 ├── scripts/                  # Scripts de ingestão e carga de dados
+│   ├── atualizar_cotacoes.py # Atualização diária, sem duplicatas (GitHub Actions)
 │   ├── carga_historica.py    # Carga de dados passados
 │   └── extracao_financeira.py# Script principal de ingestão (AwesomeAPI -> BigQuery)
 ├── .env.example              # Exemplo de variáveis de ambiente do projeto
@@ -84,8 +89,4 @@ pip install -r requirements.txt
 python scripts/extracao_financeira.py
 
 # Iniciar o painel interativo do Streamlit
-<<<<<<< HEAD
 streamlit run app.py
-=======
-streamlit run app.py
->>>>>>> 0271a49d50dd871f37b8e852dde7d874867fd9f8

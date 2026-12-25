@@ -8,10 +8,10 @@
 ) }}
 
 with datas_geradas as (
-    -- Geramos uma sequência diária de datas desde o início de 2024 até o final de 2026
+    -- Geramos uma sequência diária de datas desde o início de 2024 até o final do ano que vem
     select data_dia
     from unnest(
-        generate_date_array('2024-01-01', '2026-12-31', interval 1 day)
+        generate_date_array('2024-01-01', last_day(date_add(current_date('America/Sao_Paulo'), interval 1 year), year), interval 1 day)
     ) as data_dia
 ),
 
