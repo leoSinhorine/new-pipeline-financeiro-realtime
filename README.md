@@ -24,7 +24,7 @@ O fluxo de dados foi projetado para separar as responsabilidades de processament
 
 ## 🔄 Atualização automática
 
-O workflow `atualizar-cotacoes.yml` roda todo dia às 21:17 (Brasília): busca as cotações na AwesomeAPI, atualiza as tabelas brutas no BigQuery e executa `dbt build` (modelos e testes). Requer o segredo `GCP_SA_KEY` com o JSON da conta de serviço. Também pode ser iniciado à mão na aba **Actions**.
+O workflow `atualizar-cotacoes.yml` roda todo dia às 21:17 (Brasília): busca as cotações na AwesomeAPI, atualiza as tabelas brutas no BigQuery e executa `dbt build` (modelos e testes). Requer o segredo `GCP_SA_KEY` com o JSON da conta de serviço e o segredo `AWESOMEAPI_KEY` com a chave gratuita da AwesomeAPI, que evita o limite de acessos por IP. Também pode ser iniciado à mão na aba **Actions**.
 
 ## 📦 Estrutura do Repositório
 

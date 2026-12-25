@@ -42,6 +42,8 @@ jobs:
           (umask 077 && printf '%s' "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS")
 
       - name: Carregar cotações
+        env:
+          AWESOMEAPI_KEY: ${{ secrets.AWESOMEAPI_KEY }}
         run: python scripts/atualizar_cotacoes.py
 
       - name: Transformar e testar com dbt
