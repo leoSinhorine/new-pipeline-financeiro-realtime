@@ -1,0 +1,122 @@
+"""Atualização diária das cotações (AwesomeAPI -> BigQuery).
+
+Pode rodar quantas vezes for preciso: cada dia fica com uma única cotação por
+moeda, a mais recente. O nível gratuito do BigQuery não aceita UPDATE nem MERGE,
+então o histórico é unido em memória e a tabela é substituída por uma carga, que
+é atômica: se algo falhar, os dados anteriores continuam lá.
+"""
+
+import os
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import requests
+from google.api_core.exceptions import NotFound
+from google.cloud import bigquery
+
+MOEDAS = ("USD", "EUR", "BTC")
+DATASET = "raw_data"
+DIAS_API = 30
+DIAS_EXPIRACAO = 59  # o nível gratuito limita as tabelas a 60 dias
+FUSO = ZoneInfo("America/Sao_Paulo")
+
+ESQUEMA = [
+    bigquery.SchemaField("timestamp", "STRING", mode="REQUIRED"),
+    bigquery.SchemaField("moeda", "STRING", mode="REQUIRED"),
+    bigquery.SchemaField("bid", "FLOAT", mode="REQUIRED"),
+    bigquery.SchemaField("ask", "FLOAT", mode="REQUIRED"),
+]
+
+
+def buscar_api(moeda, tentativas=5):
+    url = f"https://economia.awesomeapi.com.br/json/daily/{moeda}-BRL/{DIAS_API}"
+    for tentativa in range(1, tentativas + 1):
+        try:
+            resposta = requests.get(url, timeout=20)
+            resposta.raise_for_status()
+            dados = resposta.json()
+            break
+        except (requests.RequestException, ValueError) as erro:
+            if tentativa == tentativas:
+                raise
+            espera = 5 * 2 ** (tentativa - 1)
+            print(f"  tentativa {tentativa} falhou ({erro}); nova tentativa em {espera}s")
+            time.sleep(espera)
+
+    registros = [
+        {
+            "timestamp": datetime.fromtimestamp(int(d["timestamp"]), FUSO)
+            .replace(tzinfo=None)
+            .isoformat(),
+            "moeda": moeda,
+            "bid": float(d["bid"]),
+            "ask": float(d["ask"]),
+        }
+        for d in dados
+    ]
+    if not registros:
+        raise RuntimeError(f"A API não devolveu cotações de {moeda}.")
+    return registros
+
+
+def ler_existentes(cliente, tabela):
+    try:
+        linhas = cliente.list_rows(cliente.get_table(tabela))
+    except NotFound:
+        return []
+    return [{campo.name: linha[campo.name] for campo in ESQUEMA} for linha in linhas]
+
+
+def uma_por_dia(registros):
+    """Mantém só a cotação mais recente de cada dia."""
+    por_dia = {}
+    for registro in registros:
+        dia = registro["timestamp"][:10]
+        if dia not in por_dia or registro["timestamp"] >= por_dia[dia]["timestamp"]:
+            por_dia[dia] = registro
+    return [por_dia[dia] for dia in sorted(por_dia)]
+
+
+def atualizar(cliente, moeda):
+    tabela = f"{cliente.project}.{DATASET}.raw_{moeda.lower()}brl"
+    existentes = ler_existentes(cliente, tabela)
+    finais = uma_por_dia(existentes + buscar_api(moeda))
+
+    cliente.load_table_from_json(
+        finais,
+        tabela,
+        job_config=bigquery.LoadJobConfig(
+            schema=ESQUEMA, write_disposition="WRITE_TRUNCATE"
+        ),
+    ).result()
+
+    # Renova o prazo da tabela, que de outra forma seria apagada em 60 dias.
+    objeto = cliente.get_table(tabela)
+    objeto.expires = datetime.now(timezone.utc) + timedelta(days=DIAS_EXPIRACAO)
+    cliente.update_table(objeto, ["expires"])
+
+    ultimo = finais[-1]
+    print(
+        f"{moeda}: {len(existentes)} -> {len(finais)} dias, "
+        f"último {ultimo['timestamp']} a R$ {ultimo['bid']}"
+    )
+
+
+def main():
+    if not os.getenv("GOOGLE_APPLICATION_CREDENTIALS"):
+        from dotenv import load_dotenv  # só no computador; no GitHub vem do segredo
+
+        raiz = Path(__file__).resolve().parent.parent
+        load_dotenv(raiz / "scripts" / ".env")
+        os.chdir(raiz)
+
+    cliente = bigquery.Client(project=os.environ["GCP_PROJECT_ID"])
+    for moeda in MOEDAS:
+        atualizar(cliente, moeda)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

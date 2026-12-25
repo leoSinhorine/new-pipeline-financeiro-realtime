@@ -1,0 +1,53 @@
+name: Atualizar cotações
+
+on:
+  schedule:
+    - cron: "17 0 * * *" # todo dia às 21:17 de Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atualizar-cotacoes
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GCP_PROJECT_ID: finance-analytics-engineering
+      GOOGLE_APPLICATION_CREDENTIALS: ${{ github.workspace }}/../gcp_key.json
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+
+      - name: Instalar dependências
+        run: pip install -r requirements-pipeline.txt
+
+      - name: Preparar a chave do Google
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -z "$GCP_SA_KEY" ]; then
+            echo "::error::Cadastre o segredo GCP_SA_KEY em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          (umask 077 && printf '%s' "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS")
+
+      - name: Carregar cotações
+        run: python scripts/atualizar_cotacoes.py
+
+      - name: Transformar e testar com dbt
+        working-directory: finance_analytics
+        run: dbt build --profiles-dir ci
+
+      - name: Remover a chave
+        if: always()
+        run: rm -f "$GOOGLE_APPLICATION_CREDENTIALS"

@@ -1,0 +1,16 @@
+# Perfil do dbt usado no GitHub Actions. Não guarda segredo: a chave vem de
+# um arquivo temporário criado a partir do segredo GCP_SA_KEY.
+finance_analytics:
+  target: ci
+  outputs:
+    ci:
+      type: bigquery
+      method: service-account
+      project: "{{ env_var('GCP_PROJECT_ID') }}"
+      dataset: dbt_finance
+      location: us-east1
+      keyfile: "{{ env_var('GOOGLE_APPLICATION_CREDENTIALS') }}"
+      threads: 1
+      job_execution_timeout_seconds: 300
+      job_retries: 1
+      priority: interactive
