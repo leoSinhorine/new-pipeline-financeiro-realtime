@@ -33,9 +33,12 @@ ESQUEMA = [
 
 def buscar_api(moeda, tentativas=5):
     url = f"https://economia.awesomeapi.com.br/json/daily/{moeda}-BRL/{DIAS_API}"
+    # Sem chave, a API limita acessos por IP, e os do GitHub são compartilhados.
+    chave = os.getenv("AWESOMEAPI_KEY")
+    cabecalhos = {"x-api-key": chave} if chave else {}
     for tentativa in range(1, tentativas + 1):
         try:
-            resposta = requests.get(url, timeout=20)
+            resposta = requests.get(url, headers=cabecalhos, timeout=20)
             resposta.raise_for_status()
             dados = resposta.json()
             break
