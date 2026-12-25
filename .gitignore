@@ -23,3 +23,5 @@ finance_analytics/logs/
 finance_analytics/target/
 finance_analytics/dbt_packages/
 logs/dbt.log
+logs/atualizacao*.log
+finance_analytics/ci/.user.yml
