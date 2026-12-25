@@ -1,8 +1,8 @@
 name: Atualizar cotações
 
 on:
-  schedule:
-    - cron: "17 0 * * *" # todo dia às 21:17 de Brasília
+  # Só manual: a AwesomeAPI bloqueia os IPs do GitHub (429), mesmo com chave.
+  # A rotina diária roda no Agendador do Windows (scripts/criar_tarefa.ps1).
   workflow_dispatch:
 
 permissions:

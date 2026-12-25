@@ -24,7 +24,11 @@ O fluxo de dados foi projetado para separar as responsabilidades de processament
 
 ## 🔄 Atualização automática
 
-O workflow `atualizar-cotacoes.yml` roda todo dia às 21:17 (Brasília): busca as cotações na AwesomeAPI, atualiza as tabelas brutas no BigQuery e executa `dbt build` (modelos e testes). Requer o segredo `GCP_SA_KEY` com o JSON da conta de serviço e o segredo `AWESOMEAPI_KEY` com a chave gratuita da AwesomeAPI, que evita o limite de acessos por IP. Também pode ser iniciado à mão na aba **Actions**.
+Uma tarefa do Agendador do Windows roda `scripts/rodar_diario.py` todo dia às 21:17: busca as cotações na AwesomeAPI, atualiza as tabelas brutas no BigQuery e executa `dbt build` (modelos e testes). Se o computador estiver desligado no horário, ela roda assim que ele voltar. O resultado fica em `logs/atualizacao.log`.
+
+Para criar a tarefa: `powershell -ExecutionPolicy Bypass -File scripts/criar_tarefa.ps1`. O ambiente `venv` precisa de `requirements-pipeline.txt` e `python-dotenv`.
+
+O workflow `atualizar-cotacoes.yml` ficou apenas para execução manual, porque a AwesomeAPI bloqueia os IPs do GitHub.
 
 ## 📦 Estrutura do Repositório
 
@@ -39,7 +43,9 @@ O workflow `atualizar-cotacoes.yml` roda todo dia às 21:17 (Brasília): busca a
 │   └── dbt_project.yml       # Configuração global do dbt
 ├── screenshots/              # Prints de demonstração da interface
 ├── scripts/                  # Scripts de ingestão e carga de dados
-│   ├── atualizar_cotacoes.py # Atualização diária, sem duplicatas (GitHub Actions)
+│   ├── atualizar_cotacoes.py # Atualização diária, sem duplicatas
+│   ├── rodar_diario.py       # Rotina diária: cotações + dbt
+│   ├── criar_tarefa.ps1      # Cria a tarefa no Agendador do Windows
 │   ├── carga_historica.py    # Carga de dados passados
 │   └── extracao_financeira.py# Script principal de ingestão (AwesomeAPI -> BigQuery)
 ├── .env.example              # Exemplo de variáveis de ambiente do projeto

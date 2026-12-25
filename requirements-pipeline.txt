@@ -1,4 +1,4 @@
-# Dependências da atualização diária (GitHub Actions). O app usa o requirements.txt.
+# Dependências da atualização diária (rotina no PC e GitHub Actions). O app usa o requirements.txt.
 dbt-core==1.7.9
 dbt-bigquery==1.7.9
 google-cloud-bigquery>=3.42,<4
