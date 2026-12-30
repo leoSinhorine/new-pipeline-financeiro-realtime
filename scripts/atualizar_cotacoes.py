@@ -2,14 +2,14 @@
 
 Pode rodar quantas vezes for preciso: cada dia fica com uma única cotação por
 moeda, a mais recente. O nível gratuito do BigQuery não aceita UPDATE nem MERGE,
-então o histórico é unido em memória e a tabela é substituída por uma carga, que
-é atômica: se algo falhar, os dados anteriores continuam lá.
+então o histórico é unido em memória e a tabela é recriada em uma única operação:
+se algo falhar, os dados anteriores continuam lá.
 """
 
 import os
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -20,15 +20,9 @@ from google.cloud import bigquery
 MOEDAS = ("USD", "EUR", "BTC")
 DATASET = "raw_data"
 DIAS_API = 30
-DIAS_EXPIRACAO = 59  # o nível gratuito limita as tabelas a 60 dias
 FUSO = ZoneInfo("America/Sao_Paulo")
 
-ESQUEMA = [
-    bigquery.SchemaField("timestamp", "STRING", mode="REQUIRED"),
-    bigquery.SchemaField("moeda", "STRING", mode="REQUIRED"),
-    bigquery.SchemaField("bid", "FLOAT", mode="REQUIRED"),
-    bigquery.SchemaField("ask", "FLOAT", mode="REQUIRED"),
-]
+COLUNAS = {"timestamp": "STRING", "moeda": "STRING", "bid": "FLOAT64", "ask": "FLOAT64"}
 
 
 def buscar_api(moeda, tentativas=5):
@@ -70,7 +64,7 @@ def ler_existentes(cliente, tabela):
         linhas = cliente.list_rows(cliente.get_table(tabela))
     except NotFound:
         return []
-    return [{campo.name: linha[campo.name] for campo in ESQUEMA} for linha in linhas]
+    return [{coluna: linha[coluna] for coluna in COLUNAS} for linha in linhas]
 
 
 def uma_por_dia(registros):
@@ -83,23 +77,37 @@ def uma_por_dia(registros):
     return [por_dia[dia] for dia in sorted(por_dia)]
 
 
+def recriar_tabela(cliente, tabela, registros):
+    """Substitui a tabela inteira, com data de criação nova.
+
+    No nível gratuito, o prazo de 60 dias da tabela é limitado pela data de
+    criação e não pode ser renovado. Recriar a tabela todo dia reinicia o prazo.
+    """
+    colunas = ", ".join(f"`{nome}` {tipo} NOT NULL" for nome, tipo in COLUNAS.items())
+    linhas = [
+        bigquery.StructQueryParameter(
+            None,
+            *(
+                bigquery.ScalarQueryParameter(nome, tipo, registro[nome])
+                for nome, tipo in COLUNAS.items()
+            ),
+        )
+        for registro in registros
+    ]
+    cliente.query_and_wait(
+        f"CREATE OR REPLACE TABLE `{tabela}` ({colunas}) AS SELECT * FROM UNNEST(@linhas)",
+        job_config=bigquery.QueryJobConfig(
+            query_parameters=[bigquery.ArrayQueryParameter("linhas", "STRUCT", linhas)]
+        ),
+    )
+
+
 def atualizar(cliente, moeda):
     tabela = f"{cliente.project}.{DATASET}.raw_{moeda.lower()}brl"
     existentes = ler_existentes(cliente, tabela)
     finais = uma_por_dia(existentes + buscar_api(moeda))
 
-    cliente.load_table_from_json(
-        finais,
-        tabela,
-        job_config=bigquery.LoadJobConfig(
-            schema=ESQUEMA, write_disposition="WRITE_TRUNCATE"
-        ),
-    ).result()
-
-    # Renova o prazo da tabela, que de outra forma seria apagada em 60 dias.
-    objeto = cliente.get_table(tabela)
-    objeto.expires = datetime.now(timezone.utc) + timedelta(days=DIAS_EXPIRACAO)
-    cliente.update_table(objeto, ["expires"])
+    recriar_tabela(cliente, tabela, finais)
 
     ultimo = finais[-1]
     print(
