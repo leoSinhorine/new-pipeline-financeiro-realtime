@@ -1,0 +1,33 @@
+name: Manter app acordado
+
+on:
+  # O Streamlit gratuito dorme após cerca de 12 h sem visita.
+  # A cada 6 h, fora da hora cheia, quando o GitHub costuma atrasar mais.
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manter-app-acordado
+  cancel-in-progress: false
+
+jobs:
+  visitar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # Usa o Chrome que já vem na máquina do GitHub.
+      - name: Instalar o Playwright
+        run: pip install playwright==1.66.1
+
+      - name: Visitar o painel
+        run: python scripts/manter_app_acordado.py
